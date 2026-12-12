@@ -2,9 +2,8 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
-
 export default defineConfig({
-  base: '/nobless/',
+  base: '/NOBLESS/',
   plugins: [
     react(),
     tailwindcss(),
@@ -19,8 +18,8 @@ export default defineConfig({
         background_color: '#0f172a',
         display: 'standalone',
         orientation: 'portrait',
-        start_url: '/nobless/',
-        scope: '/nobless/',
+        start_url: '/NOBLESS/',
+        scope: '/NOBLESS/',
         icons: [
           {
             src: 'vite.svg',
