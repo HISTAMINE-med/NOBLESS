@@ -1108,135 +1108,17 @@ const ThemeBadgeIcon = ({ motifType, className = 'w-4 h-4' }) => {
 // 9. COMPOSANT PRINCIPAL DE L'APPLICATION NOBLESS
 // ============================================================================
 export default function App() {
-  // Registre des IDs préalables (unused -> used) & comptes actifs verrouillés par rôle
   const [accessIds, setAccessIds] = useState(INITIAL_ACCESS_IDS);
   const [accounts, setAccounts] = useState(INITIAL_ACCOUNTS);
   const [currentAccount, setCurrentAccount] = useState(null);
-
-  // Charge les données initiales depuis Supabase si les tables existent et contiennent des lignes
-  useEffect(() => {
-    let isMounted = true;
-
-    const loadSupabaseData = async () => {
-      try {
-        const [{ data: idsRows }, { data: accRows }, { data: attRows }, { data: prodRows }, { data: ordRows }] =
-          await Promise.all([
-            supabase.from('access_ids').select('*'),
-            supabase.from('accounts').select('*'),
-            supabase.from('attendance_logs').select('*').order('created_at', { ascending: false }),
-            supabase.from('products').select('*'),
-            supabase.from('orders').select('*').order('created_at', { ascending: false })
-          ]);
-
-        if (!isMounted) return;
-
-        if (Array.isArray(idsRows) && idsRows.length > 0) {
-          const mappedIds = { ...INITIAL_ACCESS_IDS };
-          idsRows.forEach((row) => {
-            if (row.code) {
-              mappedIds[row.code] = {
-                role: row.role,
-                status: row.status || 'unused',
-                fullName: row.full_name || '',
-                level: row.level || 'M2',
-                expectedMatricule: row.expected_matricule || '',
-                phone: row.phone || '',
-                email: row.email || '',
-                service: row.service || '',
-                specialty: row.specialty || '',
-                shopName: row.shop_name || '',
-                contactName: row.contact_name || ''
-              };
-            }
-          });
-          setAccessIds(mappedIds);
-        }
-
-        if (Array.isArray(accRows) && accRows.length > 0) {
-          const mappedAccs = accRows.map((row) => ({
-            id: row.id,
-            role: row.role,
-            accessId: row.access_id,
-            fullName: row.full_name,
-            matricule: row.matricule,
-            identifier: row.identifier,
-            level: row.level,
-            specialty: row.specialty,
-            shopName: row.shop_name,
-            contactName: row.contact_name,
-            phone: normalizePhoneDigits(row.phone),
-            displayPhone: row.phone,
-            email: row.email,
-            service: row.service,
-            secret: row.secret
-          }));
-          setAccounts(mappedAccs);
-        }
-
-        if (Array.isArray(attRows) && attRows.length > 0) {
-          setAttendanceLog(
-            attRows.map((row) => ({
-              id: row.id,
-              label: row.label,
-              time: row.time_label,
-              status: row.status
-            }))
-          );
-        }
-
-        if (Array.isArray(prodRows) && prodRows.length > 0) {
-          setProducts(
-            prodRows.map((row) => ({
-              id: row.id,
-              name: row.name,
-              category: row.category || 'Diagnostic',
-              price: Number(row.price) || 0,
-              oldPrice: Number(row.old_price) || Number(row.price) || 0,
-              rating: Number(row.rating) || 4.8,
-              seller: row.seller || 'NOBLESS Market Abidjan',
-              whatsapp: row.whatsapp || '2250700000001',
-              stock: row.stock || 'En stock',
-              iconType: 'stethoscope',
-              color: row.color || 'from-sky-500 to-blue-700',
-              description: row.description || ''
-            }))
-          );
-        }
-
-        if (Array.isArray(ordRows) && ordRows.length > 0) {
-          setOrders(
-            ordRows.map((row) => ({
-              id: row.id,
-              productName: row.product_name,
-              price: Number(row.price) || 0,
-              date: row.order_date || 'Aujourd’hui',
-              seller: row.seller || 'NOBLESS Market Abidjan',
-              whatsapp: row.whatsapp || '2250700000001',
-              step: Number(row.step) || 1,
-              statusLabel: row.status_label || 'En préparation chez le vendeur'
-            }))
-          );
-        }
-      } catch (err) {
-        // Conserve les données locales par défaut si la base n'est pas encore initialisée
-      }
-    };
-
-    loadSupabaseData();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authScreen, setAuthScreen] = useState('login'); // 'login' | 'activate'
   const [selectedRole, setSelectedRole] = useState('student'); // 'student' | 'teacher' | 'vendor'
 
-  // Champs connexion quotidienne
   const [loginIdOrPhone, setLoginIdOrPhone] = useState('UFR3675');
   const [loginSecret, setLoginSecret] = useState('1234');
 
-  // Champs activation par ID
   const [activationCode, setActivationCode] = useState('NOB-STU-2026-01');
   const [stuMatricule, setStuMatricule] = useState('UFR3675');
   const [stuLevel, setStuLevel] = useState('M2');
@@ -1357,6 +1239,121 @@ export default function App() {
   const [storeSearch, setStoreSearch] = useState('');
   const [products, setProducts] = useState(STORE_PRODUCTS);
   const [orders, setOrders] = useState(INITIAL_ORDERS);
+
+  // Charge les données partagées depuis Supabase si disponibles
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadSupabaseData = async () => {
+      try {
+        const [{ data: idsRows }, { data: accRows }, { data: attRows }, { data: prodRows }, { data: ordRows }] =
+          await Promise.all([
+            supabase.from('access_ids').select('*'),
+            supabase.from('accounts').select('*'),
+            supabase.from('attendance_logs').select('*').order('created_at', { ascending: false }),
+            supabase.from('products').select('*'),
+            supabase.from('orders').select('*').order('created_at', { ascending: false })
+          ]);
+
+        if (!isMounted) return;
+
+        if (Array.isArray(idsRows) && idsRows.length > 0) {
+          const mappedIds = { ...INITIAL_ACCESS_IDS };
+          idsRows.forEach((row) => {
+            if (row.code) {
+              mappedIds[row.code] = {
+                role: row.role,
+                status: row.status || 'unused',
+                fullName: row.full_name || '',
+                level: row.level || 'M2',
+                expectedMatricule: row.expected_matricule || '',
+                phone: row.phone || '',
+                email: row.email || '',
+                service: row.service || '',
+                specialty: row.specialty || '',
+                shopName: row.shop_name || '',
+                contactName: row.contact_name || ''
+              };
+            }
+          });
+          setAccessIds(mappedIds);
+        }
+
+        if (Array.isArray(accRows) && accRows.length > 0) {
+          const mappedAccs = accRows.map((row) => ({
+            id: row.id,
+            role: row.role,
+            accessId: row.access_id,
+            fullName: row.full_name,
+            matricule: row.matricule,
+            identifier: row.identifier,
+            level: row.level,
+            specialty: row.specialty,
+            shopName: row.shop_name,
+            contactName: row.contact_name,
+            phone: normalizePhoneDigits(row.phone),
+            displayPhone: row.phone,
+            email: row.email,
+            service: row.service,
+            secret: row.secret
+          }));
+          setAccounts(mappedAccs);
+        }
+
+        if (Array.isArray(attRows) && attRows.length > 0) {
+          setAttendanceLog(
+            attRows.map((row) => ({
+              id: row.id,
+              label: row.label,
+              time: row.time_label,
+              status: row.status
+            }))
+          );
+        }
+
+        if (Array.isArray(prodRows) && prodRows.length > 0) {
+          setProducts(
+            prodRows.map((row) => ({
+              id: row.id,
+              name: row.name,
+              category: row.category || 'Diagnostic',
+              price: Number(row.price) || 0,
+              oldPrice: Number(row.old_price) || Number(row.price) || 0,
+              rating: Number(row.rating) || 4.8,
+              seller: row.seller || 'NOBLESS Market Abidjan',
+              whatsapp: row.whatsapp || '2250700000001',
+              stock: row.stock || 'En stock',
+              iconType: 'stethoscope',
+              color: row.color || 'from-sky-500 to-blue-700',
+              description: row.description || ''
+            }))
+          );
+        }
+
+        if (Array.isArray(ordRows) && ordRows.length > 0) {
+          setOrders(
+            ordRows.map((row) => ({
+              id: row.id,
+              productName: row.product_name,
+              price: Number(row.price) || 0,
+              date: row.order_date || 'Aujourd’hui',
+              seller: row.seller || 'NOBLESS Market Abidjan',
+              whatsapp: row.whatsapp || '2250700000001',
+              step: Number(row.step) || 1,
+              statusLabel: row.status_label || 'En préparation chez le vendeur'
+            }))
+          );
+        }
+      } catch (err) {
+        // Fallback silencieux sur l'état local si les tables ne sont pas encore créées
+      }
+    };
+
+    loadSupabaseData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const [newProdName, setNewProdName] = useState('');
   const [newProdCategory, setNewProdCategory] = useState('Diagnostic');
@@ -1482,6 +1479,40 @@ export default function App() {
     showToast(`Bienvenue ${found.fullName} (${roleLabel}).`);
   };
 
+  const syncActivationToSupabase = async (code, role, createdAccount) => {
+    try {
+      await supabase.from('access_ids').upsert({
+        code,
+        role,
+        status: 'used',
+        full_name: createdAccount.fullName,
+        level: createdAccount.level || null,
+        expected_matricule: createdAccount.matricule || null,
+        phone: createdAccount.displayPhone || null,
+        email: createdAccount.email || null,
+        service: createdAccount.service || null
+      });
+      await supabase.from('accounts').insert({
+        id: createdAccount.id,
+        role: createdAccount.role,
+        access_id: createdAccount.accessId,
+        full_name: createdAccount.fullName,
+        matricule: createdAccount.matricule || null,
+        identifier: createdAccount.identifier || null,
+        level: createdAccount.level || null,
+        specialty: createdAccount.specialty || null,
+        shop_name: createdAccount.shopName || null,
+        contact_name: createdAccount.contactName || null,
+        phone: createdAccount.displayPhone || null,
+        email: createdAccount.email || null,
+        service: createdAccount.service || null,
+        secret: createdAccount.secret
+      });
+    } catch (err) {
+      // Garde l'activation locale fonctionnelle même hors ligne
+    }
+  };
+
   const handleActivateWithId = (e) => {
     e.preventDefault();
     const code = (activationCode || '').trim().toUpperCase();
@@ -1596,41 +1627,7 @@ export default function App() {
       [code]: { ...prev[code], status: 'used' }
     }));
     setAccounts(prev => [createdAccount, ...prev]);
-
-    // Synchronise le nouveau compte et le statut "used" de l'ID d'accès dans Supabase
-    try {
-      await Promise.all([
-        supabase.from('access_ids').upsert({
-          code,
-          role: selectedRole,
-          status: 'used',
-          full_name: createdAccount.fullName,
-          level: createdAccount.level || null,
-          expected_matricule: createdAccount.matricule || null,
-          phone: createdAccount.displayPhone || null,
-          email: createdAccount.email || null,
-          service: createdAccount.service || null
-        }),
-        supabase.from('accounts').insert({
-          id: createdAccount.id,
-          role: createdAccount.role,
-          access_id: createdAccount.accessId,
-          full_name: createdAccount.fullName,
-          matricule: createdAccount.matricule || null,
-          identifier: createdAccount.identifier || null,
-          level: createdAccount.level || null,
-          specialty: createdAccount.specialty || null,
-          shop_name: createdAccount.shopName || null,
-          contact_name: createdAccount.contactName || null,
-          phone: createdAccount.displayPhone || null,
-          email: createdAccount.email || null,
-          service: createdAccount.service || null,
-          secret: createdAccount.secret
-        })
-      ]);
-    } catch (err) {
-      // Garde l'activation locale fonctionnelle même hors connexion
-    }
+    syncActivationToSupabase(code, selectedRole, createdAccount);
 
     setNewSecret('');
     setConfirmSecret('');
