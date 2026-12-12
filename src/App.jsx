@@ -8,7 +8,38 @@ import {
   Volume2, Square, AlertCircle, Eye, Microscope, Radiation,
   Scale, Pill, Droplets, Bone, Flame, Bug, Compass, HardHat, LogOut, Lock, KeyRound
 } from 'lucide-react';
-import { supabase } from './supabaseClient';
+import { createClient } from '@supabase/supabase-js';
+
+// Client Supabase autonome sécurisé (évite l'erreur de résolution ./supabaseClient dans l'aperçu)
+const SUPABASE_URL = 'https://howhykgzytitffamvpok.supabase.co';
+const SUPABASE_KEY =
+  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_ANON_KEY) ||
+  'sb_publishable_JpnMOBKzdXEgCAAAu3dhg_ftjly-';
+
+const createEmptyQueryBuilder = () => {
+  const result = Promise.resolve({ data: [], error: null });
+  const chain = {
+    select: () => chain,
+    order: () => result,
+    insert: () => result,
+    upsert: () => result,
+    update: () => chain,
+    delete: () => chain,
+    eq: () => result,
+    then: result.then.bind(result),
+    catch: result.catch.bind(result)
+  };
+  return chain;
+};
+
+let supabase;
+try {
+  supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+} catch (_err) {
+  supabase = {
+    from: () => createEmptyQueryBuilder()
+  };
+}
 
 // Initialisation globale sécurisée de tailwind pour éviter ReferenceError dans le sandbox d'aperçu
 if (typeof globalThis !== 'undefined' && typeof globalThis.tailwind === 'undefined') {
@@ -1421,6 +1452,9 @@ export default function App() {
   const [userTicks, setUserTicks] = useState({});
   const [showCochageCorrection, setShowCochageCorrection] = useState(false);
 
+  const [selectedScheduleDayIdx, setSelectedScheduleDayIdx] = useState(2);
+  const [teacherPromoGroup, setTeacherPromoGroup] = useState('L3_M1'); // 'L3_M1' | 'M2'
+
   const [academicTab, setAcademicTab] = useState('pv');
 
   const openSessionForAccount = (acc) => {
@@ -2034,6 +2068,62 @@ export default function App() {
 
   const renderSubView = () => {
     if (subView === 'calendrier') {
+      const weekDaysSchedule = [
+        {
+          d: 'Lun',
+          n: '23',
+          fullDate: 'Lundi 23 Nov. 2026',
+          guard: false,
+          items: [
+            { time: '07h30 – 12h00', period: 'Matin', title: 'Stage Hospitalier — Visite & Staff', place: 'Gynécologie-Obstétrique — CHU Treichville', color: 'sky' },
+            { time: '14h30 – 18h30', period: 'Après-midi', title: 'Cours Magistral : Cardiologie', place: 'Amphi A (UFR Cocody)', color: 'amber' }
+          ]
+        },
+        {
+          d: 'Mar',
+          n: '24',
+          fullDate: 'Mardi 24 Nov. 2026',
+          guard: false,
+          items: [
+            { time: '07h30 – 12h00', period: 'Matin', title: 'Stage Hospitalier — Bloc & Consultations', place: 'Gynécologie-Obstétrique — CHU Treichville', color: 'sky' },
+            { time: '14h30 – 18h30', period: 'Après-midi', title: 'TD Sémiologie & Cas Cliniques', place: 'Salle TD 3 (UFR Cocody)', color: 'amber' }
+          ]
+        },
+        {
+          d: 'Mer',
+          n: '25',
+          fullDate: 'Mercredi 25 Nov. 2026',
+          guard: true,
+          items: [
+            { time: '07h30 – 12h00', period: 'Matin', title: 'Stage Hospitalier', place: 'Service de Gynécologie-Obstétrique — CHU de Treichville', color: 'sky' },
+            { time: '14h30 – 18h30', period: 'Après-midi', title: 'Cours Magistral & TD', place: 'Pathologies Infectieuses & Gynécologie — Amphi B (UFR Cocody)', color: 'amber' },
+            { time: '14h00 – 08h00', period: 'Nuit', title: 'Garde Hospitalière', place: 'Urgences Gynéco-Obstétricales — CHU de Treichville', color: 'rose' }
+          ]
+        },
+        {
+          d: 'Jeu',
+          n: '26',
+          fullDate: 'Jeudi 26 Nov. 2026',
+          guard: true,
+          items: [
+            { time: '08h00 – 12h00', period: 'Matin', title: 'Repos Post-Garde / Relève', place: 'Service de Gynécologie — CHU Treichville', color: 'sky' },
+            { time: '14h30 – 18h30', period: 'Après-midi', title: 'Cours Magistral : Pédiatrie', place: 'Amphi Ronsard (UFR Cocody)', color: 'amber' },
+            { time: '14h00 – 08h00', period: 'Nuit', title: 'Garde Hospitalière', place: 'Maternité — CHU de Treichville', color: 'rose' }
+          ]
+        },
+        {
+          d: 'Ven',
+          n: '27',
+          fullDate: 'Vendredi 27 Nov. 2026',
+          guard: false,
+          items: [
+            { time: '07h30 – 12h00', period: 'Matin', title: 'Stage Hospitalier — Synthèse Hebdo', place: 'Gynécologie-Obstétrique — CHU Treichville', color: 'sky' },
+            { time: '15h00 – 18h00', period: 'Après-midi', title: 'Conférence & Évaluation Continue', place: 'Amphi B (UFR Cocody)', color: 'amber' }
+          ]
+        }
+      ];
+      const activeDayData = weekDaysSchedule[selectedScheduleDayIdx] || weekDaysSchedule[2];
+
       return (
         <div className="space-y-4 pb-6 animate-fadeIn">
           <div className="flex items-center justify-between">
@@ -2046,53 +2136,46 @@ export default function App() {
 
           <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Semaine en cours — Nov. 2026</span>
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">{activeDayData.fullDate}</span>
               <span className="text-xs font-semibold" style={{ color: activeTheme.primary }}>Niveau {currentAccount?.level || 'M2'}</span>
             </div>
             <div className="grid grid-cols-5 gap-2 text-center mb-4">
-              {[
-                { d: 'Lun', n: '23', active: false },
-                { d: 'Mar', n: '24', active: false },
-                { d: 'Mer', n: '25', active: true },
-                { d: 'Jeu', n: '26', active: false, guard: true },
-                { d: 'Ven', n: '27', active: false }
-              ].map((item, idx) => (
-                <div
-                  key={idx}
-                  className={`py-2 rounded-xl border transition ${item.active ? 'text-white shadow-md border-transparent' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
-                  style={item.active ? { backgroundColor: activeTheme.primary } : {}}
-                >
-                  <div className="text-[11px] opacity-80">{item.d}</div>
-                  <div className="font-bold text-sm">{item.n}</div>
-                  {item.guard && <div className="w-1.5 h-1.5 rounded-full bg-rose-500 mx-auto mt-0.5" />}
-                </div>
-              ))}
+              {weekDaysSchedule.map((item, idx) => {
+                const isSelected = selectedScheduleDayIdx === idx;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setSelectedScheduleDayIdx(idx)}
+                    className={`py-2 rounded-xl border transition ${isSelected ? 'text-white shadow-md border-transparent' : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-sky-300'}`}
+                    style={isSelected ? { backgroundColor: activeTheme.primary } : {}}
+                  >
+                    <div className="text-[11px] opacity-80">{item.d}</div>
+                    <div className="font-bold text-sm">{item.n}</div>
+                    {item.guard && <div className={`w-1.5 h-1.5 rounded-full mx-auto mt-0.5 ${isSelected ? 'bg-white' : 'bg-rose-500'}`} />}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="space-y-2.5">
-              <div className="p-3 rounded-xl bg-sky-50 border-l-4 border-sky-600">
-                <div className="flex justify-between text-xs font-bold text-sky-900">
-                  <span>07h30 – 12h00 • Stage Hospitalier</span>
-                  <span>Matin</span>
-                </div>
-                <p className="text-xs text-sky-800 mt-0.5 font-medium">Service de Gynécologie-Obstétrique — CHU de Treichville</p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-amber-50 border-l-4 border-amber-500">
-                <div className="flex justify-between text-xs font-bold text-amber-900">
-                  <span>14h30 – 18h30 • Cours Magistral & TD</span>
-                  <span>Après-midi</span>
-                </div>
-                <p className="text-xs text-amber-800 mt-0.5 font-medium">Pathologies Infectieuses & Gynécologie — Amphi B (UFR Cocody)</p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-rose-50 border-l-4 border-rose-600">
-                <div className="flex justify-between text-xs font-bold text-rose-900">
-                  <span>14h00 – 08h00 • Garde Hospitalière</span>
-                  <span>Nuit</span>
-                </div>
-                <p className="text-xs text-rose-800 mt-0.5 font-medium">Urgences Gynéco-Obstétricales — CHU de Treichville</p>
-              </div>
+              {activeDayData.items.map((slot, sIdx) => {
+                const styleMap = {
+                  sky: { box: 'bg-sky-50 border-sky-600', head: 'text-sky-900', text: 'text-sky-800' },
+                  amber: { box: 'bg-amber-50 border-amber-500', head: 'text-amber-900', text: 'text-amber-800' },
+                  rose: { box: 'bg-rose-50 border-rose-600', head: 'text-rose-900', text: 'text-rose-800' }
+                };
+                const st = styleMap[slot.color] || styleMap.sky;
+                return (
+                  <div key={sIdx} className={`p-3 rounded-xl border-l-4 ${st.box}`}>
+                    <div className={`flex justify-between text-xs font-bold ${st.head}`}>
+                      <span>{slot.time} • {slot.title}</span>
+                      <span>{slot.period}</span>
+                    </div>
+                    <p className={`text-xs mt-0.5 font-medium ${st.text}`}>{slot.place}</p>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -3139,6 +3222,13 @@ export default function App() {
     const activeStudentMatricule = currentAccount?.matricule || 'UFR3675';
     const activeStudentLevel = currentAccount?.level || 'M2';
 
+    const homeDays = [
+      { label: 'Mer. 25 Nov.', idx: 2, slot1Time: '14h30 – 18h30', slot1Title: 'Cours Magistral', slot1Place: 'Amphi B • Infectiologie', slot2Time: '14h00 – 08h00', slot2Title: 'Garde Urgences', slot2Place: 'Gynéco • CHU Treichville' },
+      { label: 'Jeu. 26 Nov.', idx: 3, slot1Time: '14h30 – 18h30', slot1Title: 'Cours Pédiatrie', slot1Place: 'Amphi Ronsard • UFR', slot2Time: '14h00 – 08h00', slot2Title: 'Garde Maternité', slot2Place: 'CHU Treichville' },
+      { label: 'Ven. 27 Nov.', idx: 4, slot1Time: '07h30 – 12h00', slot1Title: 'Stage & Synthèse', slot1Place: 'Gynéco • CHU Treichville', slot2Time: '15h00 – 18h00', slot2Title: 'Conférence UFR', slot2Place: 'Amphi B • Cocody' }
+    ];
+    const currentHomeDay = homeDays.find(d => d.idx === selectedScheduleDayIdx) || homeDays[0];
+
     if (activeTab === 'accueil') {
       return (
         <div className="space-y-4 pb-6">
@@ -3178,32 +3268,55 @@ export default function App() {
             </div>
           </div>
 
-          <div
-            onClick={() => openSubView('calendrier')}
-            className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 cursor-pointer hover:border-sky-300 transition active:scale-99"
-          >
-            <div className="flex items-center justify-between mb-2.5">
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2.5">
+            <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="p-1.5 rounded-lg text-white" style={{ backgroundColor: activeTheme.primary }}>
                   <Calendar className="w-4 h-4" />
                 </div>
-                <h2 className="font-bold text-slate-800 text-sm">Emploi du temps — Mer. 25 Nov.</h2>
+                <h2 className="font-bold text-slate-800 text-sm">Emploi du temps</h2>
               </div>
-              <span className="text-[11px] font-bold flex items-center" style={{ color: activeTheme.primary }}>
-                Année complète <ChevronRight className="w-4 h-4" />
-              </span>
+              <button
+                type="button"
+                onClick={() => openSubView('calendrier')}
+                className="text-[11px] font-bold flex items-center"
+                style={{ color: activeTheme.primary }}
+              >
+                Semaine & Année <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex gap-1.5">
+              {homeDays.map(hd => (
+                <button
+                  key={hd.idx}
+                  type="button"
+                  onClick={() => setSelectedScheduleDayIdx(hd.idx)}
+                  className={`flex-1 py-1.5 px-2 rounded-xl text-[11px] font-extrabold border transition ${
+                    currentHomeDay.idx === hd.idx
+                      ? 'text-white border-transparent shadow-xs'
+                      : 'bg-slate-50 text-slate-600 border-slate-200'
+                  }`}
+                  style={currentHomeDay.idx === hd.idx ? { backgroundColor: activeTheme.primary } : {}}
+                >
+                  {hd.label}
+                </button>
+              ))}
+            </div>
+
+            <div
+              onClick={() => openSubView('calendrier')}
+              className="grid grid-cols-2 gap-2 cursor-pointer"
+            >
               <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/80">
-                <span className="text-[10px] font-extrabold text-amber-800 block">14h30 – 18h30</span>
-                <span className="text-xs font-bold text-slate-800 block mt-0.5">Cours Magistral</span>
-                <span className="text-[10px] text-slate-500">Amphi B • Infectiologie</span>
+                <span className="text-[10px] font-extrabold text-amber-800 block">{currentHomeDay.slot1Time}</span>
+                <span className="text-xs font-bold text-slate-800 block mt-0.5">{currentHomeDay.slot1Title}</span>
+                <span className="text-[10px] text-slate-500">{currentHomeDay.slot1Place}</span>
               </div>
               <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200/80">
-                <span className="text-[10px] font-extrabold text-rose-700 block">14h00 – 08h00</span>
-                <span className="text-xs font-bold text-slate-800 block mt-0.5">Garde Urgences</span>
-                <span className="text-[10px] text-slate-500">Gynéco • CHU Treichville</span>
+                <span className="text-[10px] font-extrabold text-rose-700 block">{currentHomeDay.slot2Time}</span>
+                <span className="text-xs font-bold text-slate-800 block mt-0.5">{currentHomeDay.slot2Title}</span>
+                <span className="text-[10px] text-slate-500">{currentHomeDay.slot2Place}</span>
               </div>
             </div>
           </div>
@@ -4070,6 +4183,21 @@ export default function App() {
               {appRole === 'etudiant' ? (
                 subView ? renderSubView() : renderMainTab()
               ) : appRole === 'enseignant' ? (
+                (() => {
+                  const l3M1Students = [
+                    { id: 'l3_1', name: 'Koffi Aya Grâce', level: 'L3', matricule: 'UFR-23104', avatar: friends[2]?.avatar || studentPhoto, rate: '97%' },
+                    { id: 'm1_1', name: 'N’Guessan Cédric', level: 'M1', matricule: 'UFR-22077', avatar: FRIEND_REQUESTS_INIT[1].avatar, rate: '95%' },
+                    { id: 'l3_2', name: 'Koné Ibrahim', level: 'L3', matricule: 'UFR-23164', avatar: friends[3]?.avatar || studentPhoto, rate: '93%' }
+                  ];
+                  const m2Students = [
+                    { id: 'self', name: 'Broffoue Nathan Ezéchiel', level: 'M2', matricule: 'UFR3675', avatar: studentPhoto, rate: '98%' },
+                    { id: 'f1', name: 'Kouassi Jean-Marc', level: 'M2', matricule: 'UFR-21048', avatar: friends[0]?.avatar || studentPhoto, rate: '94%' },
+                    { id: 'f2', name: 'Aka Aude Marie-Claire', level: 'M2', matricule: 'UFR-21092', avatar: friends[1]?.avatar || studentPhoto, rate: '96%' }
+                  ];
+                  const activeGroupStudents = teacherPromoGroup === 'L3_M1' ? l3M1Students : m2Students;
+                  const activeGroupLabel = teacherPromoGroup === 'L3_M1' ? 'Licence 3 & Master 1 (Groupe simultané)' : 'Master 2 (5ème Année)';
+
+                  return (
                 <div className="space-y-4 pb-6">
                   <div className="bg-white rounded-3xl p-4 shadow-sm border border-teal-200/80 relative overflow-hidden">
                     <div className="flex items-center justify-between gap-2">
@@ -4087,9 +4215,47 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="mt-3.5 pt-3 border-t border-slate-100 grid grid-cols-3 gap-2 text-center">
+                    <div className="mt-3 pt-3 border-t border-slate-100">
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1.5">
+                        Sélectionner la classe en stage dans le service :
+                      </span>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTeacherPromoGroup('L3_M1');
+                            setSeniorScanTargetId('l3_1');
+                            setBulkSelectedStudents(['l3_1', 'm1_1', 'l3_2']);
+                          }}
+                          className={`py-2 px-2.5 rounded-xl text-xs font-extrabold border transition ${
+                            teacherPromoGroup === 'L3_M1'
+                              ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
+                              : 'bg-slate-50 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          Groupe L3 & M1 ({l3M1Students.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTeacherPromoGroup('M2');
+                            setSeniorScanTargetId('self');
+                            setBulkSelectedStudents(['self', 'f1', 'f2']);
+                          }}
+                          className={`py-2 px-2.5 rounded-xl text-xs font-extrabold border transition ${
+                            teacherPromoGroup === 'M2'
+                              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                              : 'bg-slate-50 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          Classe M2 à part ({m2Students.length})
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="mt-3 pt-3 border-t border-slate-100 grid grid-cols-3 gap-2 text-center">
                       <div className="bg-teal-50/70 rounded-2xl py-2 px-1">
-                        <span className="text-sm font-black text-teal-800 block">5</span>
+                        <span className="text-sm font-black text-teal-800 block">{activeGroupStudents.length}</span>
                         <span className="text-[10px] font-semibold text-teal-700">Stagiaires</span>
                       </div>
                       <div className="bg-emerald-50/70 rounded-2xl py-2 px-1">
@@ -4205,9 +4371,11 @@ export default function App() {
                             onChange={(e) => setSeniorScanTargetId(e.target.value)}
                             className="w-full p-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800"
                           >
-                            <option value="self">Broffoue Nathan Ezéchiel (M2 • UFR3675)</option>
-                            <option value="f1">Kouassi Jean-Marc (M2 • UFR-21048)</option>
-                            <option value="f2">Aka Aude Marie-Claire (M2 • UFR-21092)</option>
+                            {activeGroupStudents.map(st => (
+                              <option key={st.id} value={st.id}>
+                                {st.name} ({st.level} • {st.matricule})
+                              </option>
+                            ))}
                           </select>
 
                           <div className="grid grid-cols-3 gap-1.5">
@@ -4233,23 +4401,21 @@ export default function App() {
                             setSeniorIsScanning(true);
                             setTimeout(() => {
                               setSeniorIsScanning(false);
-                              const studentName =
-                                seniorScanTargetId === 'self'
-                                  ? 'Broffoue Nathan Ezéchiel'
-                                  : friends.find(f => f.id === seniorScanTargetId)?.name || 'Étudiant UFR';
+                              const foundSt = activeGroupStudents.find(s => s.id === seniorScanTargetId) || activeGroupStudents[0];
+                              const studentName = `${foundSt.name} (${foundSt.level})`;
                               setAttendanceLog(prev => [
                                 {
                                   id: 'scan-' + Date.now(),
                                   label: `${seniorScanType} — ${studentName}`,
                                   time: `Aujourd’hui, ${seniorScanTime}`,
-                                  status: 'Certifié par Professeur (Scan QR)'
+                                  status: `Certifié Senior (${activeGroupLabel})`
                                 },
                                 ...prev
                               ]);
-                              if (seniorScanTargetId === 'self') {
+                              if (foundSt.id === 'self') {
                                 setGombos(g => g + 5);
                               }
-                              showToast(`QR validé à ${seniorScanTime} pour ${studentName} ! (+5 Gombos)`);
+                              showToast(`QR validé à ${seniorScanTime} pour ${studentName} !`);
                             }, 650);
                           }}
                           className="w-full py-3 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-xs shadow-sm flex items-center justify-center gap-2 transition"
@@ -4263,21 +4429,21 @@ export default function App() {
                           <div>
                             <h3 className="font-extrabold text-slate-900 text-sm flex items-center gap-1.5">
                               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                              Validation Groupée (Sans Scan)
+                              Validation Groupée — {teacherPromoGroup === 'L3_M1' ? 'L3 & M1' : 'M2'}
                             </h3>
                             <p className="text-[11px] text-slate-500 mt-0.5">
-                              Cochez les étudiants présents (heure appliquée : <strong>{seniorScanTime}</strong>)
+                              Cochez les présents ({activeGroupLabel}) à <strong>{seniorScanTime}</strong>
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => {
-                              const allIds = ['self', 'f1', 'f2', 'sug1', 'sug2'];
+                              const allIds = activeGroupStudents.map(s => s.id);
                               setBulkSelectedStudents(prev => (prev.length === allIds.length ? [] : allIds));
                             }}
                             className="text-[10px] font-extrabold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 hover:bg-emerald-100 transition shrink-0"
                           >
-                            {bulkSelectedStudents.length === 5 ? 'Tout décocher' : 'Tout cocher'}
+                            {bulkSelectedStudents.length === activeGroupStudents.length ? 'Tout décocher' : 'Tout cocher'}
                           </button>
                         </div>
 
@@ -4299,13 +4465,7 @@ export default function App() {
                         </div>
 
                         <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
-                          {[
-                            { id: 'self', name: 'Broffoue Nathan Ezéchiel', matricule: 'UFR3675', avatar: studentPhoto },
-                            { id: 'f1', name: 'Kouassi Jean-Marc', matricule: 'UFR-21048', avatar: friends[0]?.avatar },
-                            { id: 'f2', name: 'Aka Aude Marie-Claire', matricule: 'UFR-21092', avatar: friends[1]?.avatar },
-                            { id: 'sug1', name: 'Yao Marc-Olivier', matricule: 'UFR-21301', avatar: FRIEND_SUGGESTIONS_INIT[0].avatar },
-                            { id: 'sug2', name: 'Koné Sarah', matricule: 'UFR-21289', avatar: FRIEND_SUGGESTIONS_INIT[1].avatar }
-                          ].map(st => {
+                          {activeGroupStudents.map(st => {
                             const checked = bulkSelectedStudents.includes(st.id);
                             return (
                               <button
@@ -4323,7 +4483,12 @@ export default function App() {
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   <img src={st.avatar} alt={st.name} className="w-8 h-8 rounded-full object-cover border border-white shadow-xs shrink-0" />
                                   <div className="min-w-0">
-                                    <p className="font-bold text-slate-900 text-xs truncate">{st.name}</p>
+                                    <p className="font-bold text-slate-900 text-xs truncate">
+                                      {st.name}{' '}
+                                      <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-200/80 text-slate-700">
+                                        {st.level}
+                                      </span>
+                                    </p>
                                     <p className="text-[10px] text-slate-500">{st.matricule}</p>
                                   </div>
                                 </div>
@@ -4346,20 +4511,13 @@ export default function App() {
                               showToast('Sélectionnez au moins un étudiant à valider.', 'error');
                               return;
                             }
-                            const roster = [
-                              { id: 'self', name: 'Broffoue Nathan Ezéchiel' },
-                              { id: 'f1', name: 'Kouassi Jean-Marc' },
-                              { id: 'f2', name: 'Aka Aude Marie-Claire' },
-                              { id: 'sug1', name: 'Yao Marc-Olivier' },
-                              { id: 'sug2', name: 'Koné Sarah' }
-                            ];
                             const newEntries = bulkSelectedStudents.map((sid, index) => {
-                              const found = roster.find(r => r.id === sid);
+                              const found = activeGroupStudents.find(r => r.id === sid);
                               return {
                                 id: `bulk-${Date.now()}-${index}`,
-                                label: `${bulkValidationType} — ${found?.name || 'Étudiant'}`,
+                                label: `${bulkValidationType} — ${found?.name || 'Étudiant'} (${found?.level || ''})`,
                                 time: `Aujourd’hui, ${seniorScanTime}`,
-                                status: 'Validation groupée sans scan'
+                                status: `Validation groupée (${activeGroupLabel})`
                               };
                             });
                             setAttendanceLog(prev => [...newEntries, ...prev]);
@@ -4430,23 +4588,28 @@ export default function App() {
                   {teacherTab === 'stagiaires' && (
                     <div className="space-y-3">
                       <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-100">
-                        <h2 className="font-extrabold text-slate-900 text-sm">Stagiaires — Gynécologie-Obstétrique</h2>
-                        <p className="text-xs text-slate-500">Évaluez l’assiduité et validez les stages de fin de trimestre.</p>
+                        <h2 className="font-extrabold text-slate-900 text-sm">Stagiaires — {activeGroupLabel}</h2>
+                        <p className="text-xs text-slate-500">Évaluez l’assiduité et validez les stages par promotion séparée.</p>
                       </div>
 
-                      {[
-                        { id: 'self', name: 'Broffoue Nathan Ezéchiel', matricule: 'UFR3675', avatar: studentPhoto, rate: '98%' },
-                        { id: 'f1', name: 'Kouassi Jean-Marc', matricule: 'UFR-21048', avatar: friends[0].avatar, rate: '94%' },
-                        { id: 'f2', name: 'Aka Aude Marie-Claire', matricule: 'UFR-21092', avatar: friends[1].avatar, rate: '96%' }
-                      ].map(st => {
-                        const ev = internEvaluations[st.id];
+                      {activeGroupStudents.map(st => {
+                        const ev = internEvaluations[st.id] || {
+                          note: '15.5',
+                          comment: 'Bon comportement clinique en stage.',
+                          validated: false
+                        };
                         return (
                           <div key={st.id} className="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-3">
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-3">
                                 <img src={st.avatar} alt={st.name} className="w-12 h-12 rounded-full object-cover border border-slate-200" />
                                 <div>
-                                  <h3 className="font-bold text-slate-900 text-xs">{st.name}</h3>
+                                  <h3 className="font-bold text-slate-900 text-xs">
+                                    {st.name}{' '}
+                                    <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-teal-50 text-teal-800">
+                                      {st.level}
+                                    </span>
+                                  </h3>
                                   <p className="text-[11px] text-slate-500">{st.matricule} • Assiduité QR : {st.rate}</p>
                                 </div>
                               </div>
@@ -4464,7 +4627,7 @@ export default function App() {
                                   onChange={(e) =>
                                     setInternEvaluations(prev => ({
                                       ...prev,
-                                      [st.id]: { ...prev[st.id], note: e.target.value }
+                                      [st.id]: { ...ev, note: e.target.value }
                                     }))
                                   }
                                   className="w-full p-2 rounded-xl border border-slate-200 text-xs font-extrabold text-slate-900"
@@ -4478,7 +4641,7 @@ export default function App() {
                                   onChange={(e) =>
                                     setInternEvaluations(prev => ({
                                       ...prev,
-                                      [st.id]: { ...prev[st.id], comment: e.target.value }
+                                      [st.id]: { ...ev, comment: e.target.value }
                                     }))
                                   }
                                   className="w-full p-2 rounded-xl border border-slate-200 text-xs text-slate-700"
@@ -4490,13 +4653,13 @@ export default function App() {
                               onClick={() => {
                                 setInternEvaluations(prev => ({
                                   ...prev,
-                                  [st.id]: { ...prev[st.id], validated: true }
+                                  [st.id]: { ...ev, validated: true }
                                 }));
-                                showToast(`Évaluation de ${st.name} (${ev.note}/20) transmise au Doyenné UFR !`);
+                                showToast(`Évaluation de ${st.name} (${st.level} — ${ev.note}/20) transmise au Doyenné UFR !`);
                               }}
                               className="w-full py-2 rounded-xl bg-teal-600 text-white text-xs font-bold"
                             >
-                              Signer & Valider la fiche de stage
+                              Signer & Valider la fiche ({st.level})
                             </button>
                           </div>
                         );
@@ -4696,6 +4859,8 @@ export default function App() {
                     </div>
                   )}
                 </div>
+                  );
+                })()
               ) : (
                 <div className="space-y-4 pb-6">
                   <div className="rounded-3xl p-4 bg-gradient-to-br from-blue-800 via-blue-700 to-cyan-700 text-white shadow-lg">
@@ -5223,28 +5388,33 @@ export default function App() {
                   </button>
 
                   <button
-                    onClick={() => openSubView('quiz')}
-                    className="p-3 rounded-2xl bg-amber-50 border border-amber-100 text-left hover:border-amber-300 transition"
+                    onClick={() => showToast('Section Quiz & Cas Cliniques temporairement verrouillée (ouverture prochaine).', 'info')}
+                    className="p-3 rounded-2xl bg-slate-100 border border-slate-200 text-left opacity-70 relative cursor-not-allowed"
                   >
-                    <Award className="w-5 h-5 text-amber-600 mb-1.5" />
-                    <span className="font-bold text-slate-800 text-xs block">Quiz & Cas Cliniques</span>
-                    <span className="text-[10px] text-slate-500">Gagner des Gombos</span>
+                    <span className="absolute top-2 right-2 text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 flex items-center gap-0.5">
+                      <Lock className="w-2.5 h-2.5" /> Bloqué
+                    </span>
+                    <Award className="w-5 h-5 text-slate-400 mb-1.5" />
+                    <span className="font-bold text-slate-600 text-xs block">Quiz & Cas Cliniques</span>
+                    <span className="text-[10px] text-slate-400">Verrouillé pour le moment</span>
                   </button>
                 </div>
 
                 <div className="space-y-2 pt-1">
                   <button
-                    onClick={() => openSubView('cochage')}
-                    className="w-full p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-between hover:bg-slate-100 transition"
+                    onClick={() => showToast('Section Documents de Cochage temporairement verrouillée (ouverture prochaine).', 'info')}
+                    className="w-full p-3 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-between opacity-70 cursor-not-allowed"
                   >
                     <div className="flex items-center gap-2.5">
-                      <FileText className="w-5 h-5 text-indigo-600" />
+                      <FileText className="w-5 h-5 text-slate-400" />
                       <div className="text-left">
-                        <span className="font-bold text-slate-800 text-xs block">Documents de Cochage</span>
-                        <span className="text-[10px] text-slate-500">Recueil d’anciens sujets UFR</span>
+                        <span className="font-bold text-slate-600 text-xs block">Documents de Cochage</span>
+                        <span className="text-[10px] text-slate-400">Verrouillé pour le moment</span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-200 text-slate-600 flex items-center gap-1">
+                      <Lock className="w-3 h-3" /> Bloqué
+                    </span>
                   </button>
 
                   <button
