@@ -14,7 +14,7 @@ import { createClient } from '@supabase/supabase-js';
 const SUPABASE_URL = 'https://howhykgzytitffamvpok.supabase.co';
 const SUPABASE_KEY =
   (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_ANON_KEY) ||
-  'sb_publishable_JpnMOBKzdXEgCAAAu3dhg_ftjly-';
+  'sb_publishable_JpnPMOBKzEDxgCAAAu3dhg_ftjlyNR5';
 
 const createEmptyQueryBuilder = () => {
   const result = Promise.resolve({ data: [], error: null });
