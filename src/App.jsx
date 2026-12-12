@@ -8,6 +8,7 @@ import {
   Volume2, Square, AlertCircle, Eye, Microscope, Radiation,
   Scale, Pill, Droplets, Bone, Flame, Bug, Compass, HardHat, LogOut, Lock, KeyRound
 } from 'lucide-react';
+import { supabase } from './supabaseClient';
 
 // Initialisation globale sécurisée de tailwind pour éviter ReferenceError dans le sandbox d'aperçu
 if (typeof globalThis !== 'undefined' && typeof globalThis.tailwind === 'undefined') {
@@ -1112,6 +1113,121 @@ export default function App() {
   const [accounts, setAccounts] = useState(INITIAL_ACCOUNTS);
   const [currentAccount, setCurrentAccount] = useState(null);
 
+  // Charge les données initiales depuis Supabase si les tables existent et contiennent des lignes
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadSupabaseData = async () => {
+      try {
+        const [{ data: idsRows }, { data: accRows }, { data: attRows }, { data: prodRows }, { data: ordRows }] =
+          await Promise.all([
+            supabase.from('access_ids').select('*'),
+            supabase.from('accounts').select('*'),
+            supabase.from('attendance_logs').select('*').order('created_at', { ascending: false }),
+            supabase.from('products').select('*'),
+            supabase.from('orders').select('*').order('created_at', { ascending: false })
+          ]);
+
+        if (!isMounted) return;
+
+        if (Array.isArray(idsRows) && idsRows.length > 0) {
+          const mappedIds = { ...INITIAL_ACCESS_IDS };
+          idsRows.forEach((row) => {
+            if (row.code) {
+              mappedIds[row.code] = {
+                role: row.role,
+                status: row.status || 'unused',
+                fullName: row.full_name || '',
+                level: row.level || 'M2',
+                expectedMatricule: row.expected_matricule || '',
+                phone: row.phone || '',
+                email: row.email || '',
+                service: row.service || '',
+                specialty: row.specialty || '',
+                shopName: row.shop_name || '',
+                contactName: row.contact_name || ''
+              };
+            }
+          });
+          setAccessIds(mappedIds);
+        }
+
+        if (Array.isArray(accRows) && accRows.length > 0) {
+          const mappedAccs = accRows.map((row) => ({
+            id: row.id,
+            role: row.role,
+            accessId: row.access_id,
+            fullName: row.full_name,
+            matricule: row.matricule,
+            identifier: row.identifier,
+            level: row.level,
+            specialty: row.specialty,
+            shopName: row.shop_name,
+            contactName: row.contact_name,
+            phone: normalizePhoneDigits(row.phone),
+            displayPhone: row.phone,
+            email: row.email,
+            service: row.service,
+            secret: row.secret
+          }));
+          setAccounts(mappedAccs);
+        }
+
+        if (Array.isArray(attRows) && attRows.length > 0) {
+          setAttendanceLog(
+            attRows.map((row) => ({
+              id: row.id,
+              label: row.label,
+              time: row.time_label,
+              status: row.status
+            }))
+          );
+        }
+
+        if (Array.isArray(prodRows) && prodRows.length > 0) {
+          setProducts(
+            prodRows.map((row) => ({
+              id: row.id,
+              name: row.name,
+              category: row.category || 'Diagnostic',
+              price: Number(row.price) || 0,
+              oldPrice: Number(row.old_price) || Number(row.price) || 0,
+              rating: Number(row.rating) || 4.8,
+              seller: row.seller || 'NOBLESS Market Abidjan',
+              whatsapp: row.whatsapp || '2250700000001',
+              stock: row.stock || 'En stock',
+              iconType: 'stethoscope',
+              color: row.color || 'from-sky-500 to-blue-700',
+              description: row.description || ''
+            }))
+          );
+        }
+
+        if (Array.isArray(ordRows) && ordRows.length > 0) {
+          setOrders(
+            ordRows.map((row) => ({
+              id: row.id,
+              productName: row.product_name,
+              price: Number(row.price) || 0,
+              date: row.order_date || 'Aujourd’hui',
+              seller: row.seller || 'NOBLESS Market Abidjan',
+              whatsapp: row.whatsapp || '2250700000001',
+              step: Number(row.step) || 1,
+              statusLabel: row.status_label || 'En préparation chez le vendeur'
+            }))
+          );
+        }
+      } catch (err) {
+        // Conserve les données locales par défaut si la base n'est pas encore initialisée
+      }
+    };
+
+    loadSupabaseData();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authScreen, setAuthScreen] = useState('login'); // 'login' | 'activate'
   const [selectedRole, setSelectedRole] = useState('student'); // 'student' | 'teacher' | 'vendor'
@@ -1480,6 +1596,42 @@ export default function App() {
       [code]: { ...prev[code], status: 'used' }
     }));
     setAccounts(prev => [createdAccount, ...prev]);
+
+    // Synchronise le nouveau compte et le statut "used" de l'ID d'accès dans Supabase
+    try {
+      await Promise.all([
+        supabase.from('access_ids').upsert({
+          code,
+          role: selectedRole,
+          status: 'used',
+          full_name: createdAccount.fullName,
+          level: createdAccount.level || null,
+          expected_matricule: createdAccount.matricule || null,
+          phone: createdAccount.displayPhone || null,
+          email: createdAccount.email || null,
+          service: createdAccount.service || null
+        }),
+        supabase.from('accounts').insert({
+          id: createdAccount.id,
+          role: createdAccount.role,
+          access_id: createdAccount.accessId,
+          full_name: createdAccount.fullName,
+          matricule: createdAccount.matricule || null,
+          identifier: createdAccount.identifier || null,
+          level: createdAccount.level || null,
+          specialty: createdAccount.specialty || null,
+          shop_name: createdAccount.shopName || null,
+          contact_name: createdAccount.contactName || null,
+          phone: createdAccount.displayPhone || null,
+          email: createdAccount.email || null,
+          service: createdAccount.service || null,
+          secret: createdAccount.secret
+        })
+      ]);
+    } catch (err) {
+      // Garde l'activation locale fonctionnelle même hors connexion
+    }
+
     setNewSecret('');
     setConfirmSecret('');
     openSessionForAccount(createdAccount);
@@ -1674,17 +1826,26 @@ export default function App() {
   const handleSimulateSeniorScan = () => {
     if (!qrModal) return;
     const nowTime = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    setAttendanceLog(prev => [
-      {
-        id: 'att-' + Date.now(),
-        label: qrModal.title,
-        time: `Aujourd’hui, ${nowTime}`,
-        status: 'Scanné & Validé par Prof. Konan (Senior)'
-      },
-      ...prev
-    ]);
+    const entry = {
+      id: 'att-' + Date.now(),
+      label: qrModal.title,
+      time: `Aujourd’hui, ${nowTime}`,
+      status: 'Scanné & Validé par Prof. Konan (Senior)'
+    };
+    setAttendanceLog(prev => [entry, ...prev]);
     setGombos(g => g + 5);
     setQrModal(null);
+    supabase
+      .from('attendance_logs')
+      .insert({
+        id: entry.id,
+        student_id: currentAccount?.matricule || 'UFR3675',
+        label: entry.label,
+        time_label: entry.time,
+        status: entry.status,
+        validated_by: 'Prof. Konan (Senior)'
+      })
+      .then(() => {});
     showToast(`Émargement validé par le Médecin Senior ! +5 Gombos gagnés.`);
   };
 
@@ -1833,19 +1994,30 @@ export default function App() {
       },
       ...prev
     ]);
-    setOrders(prev => [
-      {
-        id: 'CMD-' + Math.floor(1000 + Math.random() * 9000),
-        productName: product.name,
-        price: product.price,
-        date: 'Aujourd’hui',
-        seller: product.seller,
-        whatsapp: product.whatsapp,
-        step: 1,
-        statusLabel: 'En préparation chez le vendeur'
-      },
-      ...prev
-    ]);
+    const newOrder = {
+      id: 'CMD-' + Math.floor(1000 + Math.random() * 9000),
+      productName: product.name,
+      price: product.price,
+      date: 'Aujourd’hui',
+      seller: product.seller,
+      whatsapp: product.whatsapp,
+      step: 1,
+      statusLabel: 'En préparation chez le vendeur'
+    };
+    setOrders(prev => [newOrder, ...prev]);
+    supabase
+      .from('orders')
+      .insert({
+        id: newOrder.id,
+        product_name: newOrder.productName,
+        price: newOrder.price,
+        order_date: newOrder.date,
+        seller: newOrder.seller,
+        whatsapp: newOrder.whatsapp,
+        step: newOrder.step,
+        status_label: newOrder.statusLabel
+      })
+      .then(() => {});
     setStoreTab('commandes');
     showToast(`Commande confirmée pour "${product.name}" ! Suivez l’évolution ici.`);
   };
@@ -4827,23 +4999,37 @@ export default function App() {
                             Tenues: 'from-emerald-600 to-teal-700',
                             Instruments: 'from-orange-500 to-amber-600'
                           };
-                          setProducts(prev => [
-                            {
-                              id: 'prod-' + Date.now(),
-                              name: newProdName.trim(),
-                              category: newProdCategory,
-                              price: priceNum,
-                              oldPrice: Math.round(priceNum * 1.15),
-                              rating: 5.0,
-                              seller: currentAccount?.shopName || 'NOBLESS Market Abidjan',
-                              whatsapp: '2250700000001',
-                              stock: 'En stock (CHU Treichville / Cocody)',
-                              iconType: 'stethoscope',
-                              color: categoryColors[newProdCategory] || 'from-blue-600 to-cyan-700',
-                              description: newProdDesc.trim() || 'Matériel médical disponible pour les étudiants de l’UFR SMA Abidjan.'
-                            },
-                            ...prev
-                          ]);
+                          const createdProd = {
+                            id: 'prod-' + Date.now(),
+                            name: newProdName.trim(),
+                            category: newProdCategory,
+                            price: priceNum,
+                            oldPrice: Math.round(priceNum * 1.15),
+                            rating: 5.0,
+                            seller: currentAccount?.shopName || 'NOBLESS Market Abidjan',
+                            whatsapp: '2250700000001',
+                            stock: 'En stock (CHU Treichville / Cocody)',
+                            iconType: 'stethoscope',
+                            color: categoryColors[newProdCategory] || 'from-blue-600 to-cyan-700',
+                            description: newProdDesc.trim() || 'Matériel médical disponible pour les étudiants de l’UFR SMA Abidjan.'
+                          };
+                          setProducts(prev => [createdProd, ...prev]);
+                          supabase
+                            .from('products')
+                            .insert({
+                              id: createdProd.id,
+                              name: createdProd.name,
+                              category: createdProd.category,
+                              price: createdProd.price,
+                              old_price: createdProd.oldPrice,
+                              rating: createdProd.rating,
+                              seller: createdProd.seller,
+                              whatsapp: createdProd.whatsapp,
+                              stock: createdProd.stock,
+                              color: createdProd.color,
+                              description: createdProd.description
+                            })
+                            .then(() => {});
                           setNewProdName('');
                           setNewProdDesc('');
                           setVendorTab('catalogue');
