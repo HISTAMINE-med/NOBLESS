@@ -23,13 +23,13 @@ export default defineConfig({
         scope: '/nobless/',
         icons: [
           {
-            src: '/nobless/vite.svg',
+            src: 'vite.svg',
             sizes: '192x192',
             type: 'image/svg+xml',
             purpose: 'any'
           },
           {
-            src: '/nobless/vite.svg',
+            src: 'vite.svg',
             sizes: '512x512',
             type: 'image/svg+xml',
             purpose: 'any maskable'
