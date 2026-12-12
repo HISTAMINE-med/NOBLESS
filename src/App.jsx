@@ -8,37 +8,45 @@ import {
   Volume2, Square, AlertCircle, Eye, Microscope, Radiation,
   Scale, Pill, Droplets, Bone, Flame, Bug, Compass, HardHat, LogOut, Lock, KeyRound
 } from 'lucide-react';
-import { createClient } from '@supabase/supabase-js';
+import { initializeApp, getApps } from 'firebase/app';
+import {
+  getFirestore,
+  collection,
+  getDocs,
+  doc,
+  setDoc,
+  addDoc,
+  serverTimestamp
+} from 'firebase/firestore';
 
-// Client Supabase autonome sécurisé (évite l'erreur de résolution ./supabaseClient dans l'aperçu)
-const SUPABASE_URL = 'https://howhykgzytitffamvpok.supabase.co';
-const SUPABASE_KEY =
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_ANON_KEY) ||
-  'sb_publishable_JpnPMOBKzEDxgCAAAu3dhg_ftjlyNR5';
-
-const createEmptyQueryBuilder = () => {
-  const result = Promise.resolve({ data: [], error: null });
-  const chain = {
-    select: () => chain,
-    order: () => result,
-    insert: () => result,
-    upsert: () => result,
-    update: () => chain,
-    delete: () => chain,
-    eq: () => result,
-    then: result.then.bind(result),
-    catch: result.catch.bind(result)
-  };
-  return chain;
+// Configuration Firebase Web (nobless-ufr)
+const FIREBASE_CONFIG = {
+  apiKey:
+    (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_FIREBASE_API_KEY) ||
+    'AIzaSyBLiYQwguGI63zXfmnchYWkSLcl60LFfak',
+  authDomain:
+    (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_FIREBASE_AUTH_DOMAIN) ||
+    'nobless-ufr.firebaseapp.com',
+  projectId:
+    (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_FIREBASE_PROJECT_ID) ||
+    'nobless-ufr',
+  storageBucket:
+    (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_FIREBASE_STORAGE_BUCKET) ||
+    'nobless-ufr.firebasestorage.app',
+  messagingSenderId:
+    (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID) ||
+    '48702945875',
+  appId:
+    (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_FIREBASE_APP_ID) ||
+    '1:48702945875:web:307f95a08e8d5eb126e4a6'
 };
 
-let supabase;
+let db = null;
 try {
-  supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+  const app = getApps().length ? getApps()[0] : initializeApp(FIREBASE_CONFIG);
+  db = getFirestore(app);
 } catch (_err) {
-  supabase = {
-    from: () => createEmptyQueryBuilder()
-  };
+  db = null;
 }
 
 // Initialisation globale sécurisée de tailwind pour éviter ReferenceError dans le sandbox d'aperçu
@@ -983,7 +991,6 @@ const INITIAL_NOTIFICATIONS = [
   }
 ];
 
-// IDs d'accès préalables à usage unique émis après recensement (statut: unused | used)
 const INITIAL_ACCESS_IDS = {
   'NOB-STU-2026-01': {
     role: 'student',
@@ -1136,7 +1143,7 @@ const ThemeBadgeIcon = ({ motifType, className = 'w-4 h-4' }) => {
 };
 
 // ============================================================================
-// 9. COMPOSANT PRINCIPAL DE L'APPLICATION NOBLESS
+// 9. COMPOSANT PRINCIPAL DE L'APPLICATION NOBLESS (FIRESTORE)
 // ============================================================================
 export default function App() {
   const [accessIds, setAccessIds] = useState(INITIAL_ACCESS_IDS);
@@ -1271,85 +1278,103 @@ export default function App() {
   const [products, setProducts] = useState(STORE_PRODUCTS);
   const [orders, setOrders] = useState(INITIAL_ORDERS);
 
-  // Charge les données partagées depuis Supabase si disponibles
+  // Synchronisation initiale avec Firebase Firestore
   useEffect(() => {
+    if (!db) return;
     let isMounted = true;
 
-    const loadSupabaseData = async () => {
+    const loadFirestoreData = async () => {
       try {
-        const [{ data: idsRows }, { data: accRows }, { data: attRows }, { data: prodRows }, { data: ordRows }] =
-          await Promise.all([
-            supabase.from('access_ids').select('*'),
-            supabase.from('accounts').select('*'),
-            supabase.from('attendance_logs').select('*').order('created_at', { ascending: false }),
-            supabase.from('products').select('*'),
-            supabase.from('orders').select('*').order('created_at', { ascending: false })
-          ]);
+        const [idsSnap, accSnap, attSnap, prodSnap, ordSnap] = await Promise.all([
+          getDocs(collection(db, 'access_ids')),
+          getDocs(collection(db, 'accounts')),
+          getDocs(collection(db, 'attendance_logs')),
+          getDocs(collection(db, 'products')),
+          getDocs(collection(db, 'orders'))
+        ]);
 
         if (!isMounted) return;
 
-        if (Array.isArray(idsRows) && idsRows.length > 0) {
+        if (!idsSnap.empty) {
           const mappedIds = { ...INITIAL_ACCESS_IDS };
-          idsRows.forEach((row) => {
-            if (row.code) {
-              mappedIds[row.code] = {
+          idsSnap.forEach((docSnap) => {
+            const row = docSnap.data();
+            const code = row.code || docSnap.id;
+            if (code) {
+              mappedIds[code] = {
                 role: row.role,
                 status: row.status || 'unused',
-                fullName: row.full_name || '',
+                fullName: row.fullName || row.full_name || '',
                 level: row.level || 'M2',
-                expectedMatricule: row.expected_matricule || '',
+                expectedMatricule: row.expectedMatricule || row.expected_matricule || '',
                 phone: row.phone || '',
                 email: row.email || '',
                 service: row.service || '',
                 specialty: row.specialty || '',
-                shopName: row.shop_name || '',
-                contactName: row.contact_name || ''
+                shopName: row.shopName || row.shop_name || '',
+                contactName: row.contactName || row.contact_name || ''
               };
             }
           });
           setAccessIds(mappedIds);
         }
 
-        if (Array.isArray(accRows) && accRows.length > 0) {
-          const mappedAccs = accRows.map((row) => ({
-            id: row.id,
-            role: row.role,
-            accessId: row.access_id,
-            fullName: row.full_name,
-            matricule: row.matricule,
-            identifier: row.identifier,
-            level: row.level,
-            specialty: row.specialty,
-            shopName: row.shop_name,
-            contactName: row.contact_name,
-            phone: normalizePhoneDigits(row.phone),
-            displayPhone: row.phone,
-            email: row.email,
-            service: row.service,
-            secret: row.secret
-          }));
-          setAccounts(mappedAccs);
+        if (!accSnap.empty) {
+          const loadedAccs = [];
+          accSnap.forEach((docSnap) => {
+            const row = docSnap.data();
+            loadedAccs.push({
+              id: row.id || docSnap.id,
+              role: row.role,
+              accessId: row.accessId || row.access_id,
+              fullName: row.fullName || row.full_name,
+              matricule: row.matricule,
+              identifier: row.identifier,
+              level: row.level,
+              specialty: row.specialty,
+              shopName: row.shopName || row.shop_name,
+              contactName: row.contactName || row.contact_name,
+              phone: normalizePhoneDigits(row.phone),
+              displayPhone: row.displayPhone || row.phone,
+              email: row.email,
+              service: row.service,
+              secret: row.secret
+            });
+          });
+          if (loadedAccs.length > 0) {
+            setAccounts(prev => {
+              const existingIds = new Set(loadedAccs.map(a => a.id));
+              return [...loadedAccs, ...prev.filter(p => !existingIds.has(p.id))];
+            });
+          }
         }
 
-        if (Array.isArray(attRows) && attRows.length > 0) {
-          setAttendanceLog(
-            attRows.map((row) => ({
-              id: row.id,
+        if (!attSnap.empty) {
+          const loadedAtt = [];
+          attSnap.forEach((docSnap) => {
+            const row = docSnap.data();
+            loadedAtt.push({
+              id: row.id || docSnap.id,
               label: row.label,
-              time: row.time_label,
-              status: row.status
-            }))
-          );
+              time: row.time || row.time_label || 'Aujourd’hui',
+              status: row.status || 'Validé'
+            });
+          });
+          if (loadedAtt.length > 0) {
+            setAttendanceLog(loadedAtt);
+          }
         }
 
-        if (Array.isArray(prodRows) && prodRows.length > 0) {
-          setProducts(
-            prodRows.map((row) => ({
-              id: row.id,
+        if (!prodSnap.empty) {
+          const loadedProds = [];
+          prodSnap.forEach((docSnap) => {
+            const row = docSnap.data();
+            loadedProds.push({
+              id: row.id || docSnap.id,
               name: row.name,
               category: row.category || 'Diagnostic',
               price: Number(row.price) || 0,
-              oldPrice: Number(row.old_price) || Number(row.price) || 0,
+              oldPrice: Number(row.oldPrice || row.old_price) || Number(row.price) || 0,
               rating: Number(row.rating) || 4.8,
               seller: row.seller || 'NOBLESS Market Abidjan',
               whatsapp: row.whatsapp || '2250700000001',
@@ -1357,30 +1382,44 @@ export default function App() {
               iconType: 'stethoscope',
               color: row.color || 'from-sky-500 to-blue-700',
               description: row.description || ''
-            }))
-          );
+            });
+          });
+          if (loadedProds.length > 0) {
+            setProducts(prev => {
+              const existingIds = new Set(loadedProds.map(p => p.id));
+              return [...loadedProds, ...prev.filter(p => !existingIds.has(p.id))];
+            });
+          }
         }
 
-        if (Array.isArray(ordRows) && ordRows.length > 0) {
-          setOrders(
-            ordRows.map((row) => ({
-              id: row.id,
-              productName: row.product_name,
+        if (!ordSnap.empty) {
+          const loadedOrds = [];
+          ordSnap.forEach((docSnap) => {
+            const row = docSnap.data();
+            loadedOrds.push({
+              id: row.id || docSnap.id,
+              productName: row.productName || row.product_name,
               price: Number(row.price) || 0,
-              date: row.order_date || 'Aujourd’hui',
+              date: row.date || row.order_date || 'Aujourd’hui',
               seller: row.seller || 'NOBLESS Market Abidjan',
               whatsapp: row.whatsapp || '2250700000001',
               step: Number(row.step) || 1,
-              statusLabel: row.status_label || 'En préparation chez le vendeur'
-            }))
-          );
+              statusLabel: row.statusLabel || row.status_label || 'En préparation chez le vendeur'
+            });
+          });
+          if (loadedOrds.length > 0) {
+            setOrders(prev => {
+              const existingIds = new Set(loadedOrds.map(o => o.id));
+              return [...loadedOrds, ...prev.filter(o => !existingIds.has(o.id))];
+            });
+          }
         }
-      } catch (err) {
-        // Fallback silencieux sur l'état local si les tables ne sont pas encore créées
+      } catch (_err) {
+        // Fallback silencieux si Firestore n'est pas encore accessible
       }
     };
 
-    loadSupabaseData();
+    loadFirestoreData();
     return () => {
       isMounted = false;
     };
@@ -1513,36 +1552,26 @@ export default function App() {
     showToast(`Bienvenue ${found.fullName} (${roleLabel}).`);
   };
 
-  const syncActivationToSupabase = async (code, role, createdAccount) => {
+  const syncActivationToFirestore = async (code, role, createdAccount) => {
+    if (!db) return;
     try {
-      await supabase.from('access_ids').upsert({
+      await setDoc(doc(db, 'access_ids', code), {
         code,
         role,
         status: 'used',
-        full_name: createdAccount.fullName,
+        fullName: createdAccount.fullName,
         level: createdAccount.level || null,
-        expected_matricule: createdAccount.matricule || null,
-        phone: createdAccount.displayPhone || null,
-        email: createdAccount.email || null,
-        service: createdAccount.service || null
-      });
-      await supabase.from('accounts').insert({
-        id: createdAccount.id,
-        role: createdAccount.role,
-        access_id: createdAccount.accessId,
-        full_name: createdAccount.fullName,
-        matricule: createdAccount.matricule || null,
-        identifier: createdAccount.identifier || null,
-        level: createdAccount.level || null,
-        specialty: createdAccount.specialty || null,
-        shop_name: createdAccount.shopName || null,
-        contact_name: createdAccount.contactName || null,
+        expectedMatricule: createdAccount.matricule || null,
         phone: createdAccount.displayPhone || null,
         email: createdAccount.email || null,
         service: createdAccount.service || null,
-        secret: createdAccount.secret
+        updatedAt: serverTimestamp()
       });
-    } catch (err) {
+      await setDoc(doc(db, 'accounts', createdAccount.id), {
+        ...createdAccount,
+        createdAt: serverTimestamp()
+      });
+    } catch (_err) {
       // Garde l'activation locale fonctionnelle même hors ligne
     }
   };
@@ -1661,7 +1690,7 @@ export default function App() {
       [code]: { ...prev[code], status: 'used' }
     }));
     setAccounts(prev => [createdAccount, ...prev]);
-    syncActivationToSupabase(code, selectedRole, createdAccount);
+    syncActivationToFirestore(code, selectedRole, createdAccount);
 
     setNewSecret('');
     setConfirmSecret('');
@@ -1866,17 +1895,13 @@ export default function App() {
     setAttendanceLog(prev => [entry, ...prev]);
     setGombos(g => g + 5);
     setQrModal(null);
-    supabase
-      .from('attendance_logs')
-      .insert({
-        id: entry.id,
-        student_id: currentAccount?.matricule || 'UFR3675',
-        label: entry.label,
-        time_label: entry.time,
-        status: entry.status,
-        validated_by: 'Prof. Konan (Senior)'
-      })
-      .then(() => {});
+    if (db) {
+      addDoc(collection(db, 'attendance_logs'), {
+        ...entry,
+        studentId: currentAccount?.matricule || 'UFR3675',
+        createdAt: serverTimestamp()
+      }).catch(() => {});
+    }
     showToast(`Émargement validé par le Médecin Senior ! +5 Gombos gagnés.`);
   };
 
@@ -2036,19 +2061,12 @@ export default function App() {
       statusLabel: 'En préparation chez le vendeur'
     };
     setOrders(prev => [newOrder, ...prev]);
-    supabase
-      .from('orders')
-      .insert({
-        id: newOrder.id,
-        product_name: newOrder.productName,
-        price: newOrder.price,
-        order_date: newOrder.date,
-        seller: newOrder.seller,
-        whatsapp: newOrder.whatsapp,
-        step: newOrder.step,
-        status_label: newOrder.statusLabel
-      })
-      .then(() => {});
+    if (db) {
+      setDoc(doc(db, 'orders', newOrder.id), {
+        ...newOrder,
+        createdAt: serverTimestamp()
+      }).catch(() => {});
+    }
     setStoreTab('commandes');
     showToast(`Commande confirmée pour "${product.name}" ! Suivez l’évolution ici.`);
   };
@@ -2637,19 +2655,19 @@ export default function App() {
 
               <div className="space-y-2.5">
                 <p className="text-xs font-bold text-slate-600 px-1">Matières disponibles ({cochageLevel}) :</p>
-                {docs.map(doc => (
+                {docs.map(docItem => (
                   <button
-                    key={doc.id}
+                    key={docItem.id}
                     onClick={() => {
-                      setSelectedCochageDoc(doc);
+                      setSelectedCochageDoc(docItem);
                       setUserTicks({});
                       setShowCochageCorrection(false);
                     }}
                     className="w-full text-left bg-white p-4 rounded-2xl shadow-sm border border-slate-100 flex items-center justify-between hover:border-sky-300 transition"
                   >
                     <div>
-                      <h3 className="font-bold text-slate-800 text-sm">{doc.subject}</h3>
-                      <p className="text-xs text-slate-500 mt-0.5">Anciens sujets : {doc.yearsRange} • QCM interactif</p>
+                      <h3 className="font-bold text-slate-800 text-sm">{docItem.subject}</h3>
+                      <p className="text-xs text-slate-500 mt-0.5">Anciens sujets : {docItem.yearsRange} • QCM interactif</p>
                     </div>
                     <ChevronRight className="w-5 h-5 text-slate-400" />
                   </button>
@@ -5176,22 +5194,12 @@ export default function App() {
                             description: newProdDesc.trim() || 'Matériel médical disponible pour les étudiants de l’UFR SMA Abidjan.'
                           };
                           setProducts(prev => [createdProd, ...prev]);
-                          supabase
-                            .from('products')
-                            .insert({
-                              id: createdProd.id,
-                              name: createdProd.name,
-                              category: createdProd.category,
-                              price: createdProd.price,
-                              old_price: createdProd.oldPrice,
-                              rating: createdProd.rating,
-                              seller: createdProd.seller,
-                              whatsapp: createdProd.whatsapp,
-                              stock: createdProd.stock,
-                              color: createdProd.color,
-                              description: createdProd.description
-                            })
-                            .then(() => {});
+                          if (db) {
+                            setDoc(doc(db, 'products', createdProd.id), {
+                              ...createdProd,
+                              createdAt: serverTimestamp()
+                            }).catch(() => {});
+                          }
                           setNewProdName('');
                           setNewProdDesc('');
                           setVendorTab('catalogue');
@@ -5441,7 +5449,7 @@ export default function App() {
                   <LogOut className="w-4 h-4" /> Se déconnecter
                 </button>
                 <div className="text-[10px] text-slate-400 flex items-center justify-between">
-                  <span>NOBLESS v1.7 (IDs & Rôles)</span>
+                  <span>NOBLESS v1.8 (Firestore)</span>
                   <span>Abidjan, CI</span>
                 </div>
               </div>
